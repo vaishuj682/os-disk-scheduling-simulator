@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaishu | Disk Scheduling Simulator</title>
+<style>
+:root{--bg:#0b1020;--panel:#151d33;--panel2:#1c2843;--ink:#eef3ff;--muted:#a9b6d3;--accent:#7c9cff;--green:#55d6a0;--line:#34415f}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(135deg,#0b1020,#111a30);color:var(--ink);font:15px system-ui,Arial}
+header{padding:28px 5vw 20px;border-bottom:1px solid var(--line)}header small{color:var(--green);letter-spacing:2px;font-weight:700}h1{margin:8px 0;font-size:clamp(26px,4vw,42px)}header p,.muted{color:var(--muted)}
+main{max-width:1200px;margin:auto;padding:24px 5vw 60px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 12px 30px #0002}
+h2{font-size:18px;margin:0 0 14px}label{display:block;color:var(--muted);margin:10px 0 6px}
+input,select,button{font:inherit;border-radius:9px;border:1px solid var(--line);padding:10px;background:#0e1629;color:var(--ink);max-width:100%}input{width:100%}
+button{cursor:pointer;background:var(--panel2)}button.primary{background:var(--accent);color:#071026;border:0;font-weight:700}button:hover{filter:brightness(1.13)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.algos{display:flex;flex-wrap:wrap;gap:8px}.algos label{margin:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat{background:var(--panel2);padding:14px;border-radius:12px}.stat b{display:block;font-size:25px;color:var(--green)}
+canvas{width:100%;height:300px;background:#0e1629;border-radius:12px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+.tablewrap{overflow:auto}.pill{display:inline-block;padding:5px 9px;background:#243354;border-radius:20px;margin:3px}
+#steps{line-height:2}.foot{text-align:center;color:var(--muted);padding:20px}
+</style></head>
+<body>
+<header><small>OPERATING SYSTEMS • INTERACTIVE LAB</small><h1>Disk Scheduling Simulator</h1><p>Prepared by <strong>Vaishu</strong> · Interactive seek trajectory, playback and algorithm comparison</p></header>
+<main>
+<div class="grid">
+<section class="card"><h2>1. Request Queue</h2><label>Comma-separated cylinder requests</label><input id="queue" value="98, 183, 37, 122, 14, 124, 65, 67"><div class="actions"><button onclick="sortQueue()">Sort</button><button onclick="randomQueue()">Randomize</button><button onclick="clearQueue()">Clear</button></div></section>
+<section class="card"><h2>2. Disk Parameters</h2><label>Initial head position</label><input id="head" type="number" min="0" value="53"><label>Disk size (number of cylinders)</label><input id="size" type="number" min="2" value="200"><label>Initial direction</label><select id="direction"><option value="right">Right (towards higher cylinders)</option><option value="left">Left (towards lower cylinders)</option></select><div class="actions"><button class="primary" onclick="simulate()">Run Simulation</button></div></section>
+</div>
+<section class="card"><h2>3. Select Algorithm</h2><div class="algos" id="algos"></div><div class="actions"><button onclick="compareAll()">Compare All 6</button><button onclick="playStep(-1)">Reset</button><button onclick="playStep(1)">Next step</button><button onclick="playStep(99)">Show all</button></div></section>
+<section class="card"><h2 id="resultTitle">Simulation Results</h2><div class="stats"><div class="stat">Total head movement<b id="total">—</b><span class="muted">cylinders</span></div><div class="stat">Average seek distance<b id="avg">—</b><span class="muted">per request</span></div><div class="stat">Requests serviced<b id="count">—</b></div><div class="stat">Current head<b id="current">—</b></div></div><p class="muted" id="sequence"></p><canvas id="chart" width="1000" height="340"></canvas><h2 style="margin-top:18px">Seek steps</h2><div id="steps"></div></section>
+<section class="card"><h2>4. Algorithm Comparison</h2><div class="tablewrap"><table><thead><tr><th>Algorithm</th><th>Seek sequence</th><th>Total movement</th><th>Average / request</th></tr></thead><tbody id="comparison"></tbody></table></div></section>
+<section class="card"><h2>Quick Theory Guide</h2><p><b>FCFS:</b> Services requests in arrival order. Simple and fair, but may cause large head movement.</p><p><b>SSTF:</b> Chooses the request closest to the current head. Reduces movement but may cause starvation.</p><p><b>SCAN:</b> Moves to one disk end while servicing requests, then reverses direction (elevator algorithm).</p><p><b>C-SCAN:</b> Services in one direction, jumps to the opposite end, and continues in the same direction.</p><p><b>LOOK:</b> Like SCAN, but reverses at the last request rather than travelling to the physical disk end.</p><p><b>C-LOOK:</b> Like C-SCAN, but jumps between the last and first pending requests rather than disk ends.</p></section>
+<div class="foot">© 2026 Vaishu · Disk Scheduling Simulator · For OS Lab Learning</div>
+</main>
+<script>
+const names=["FCFS","SSTF","SCAN","C-SCAN","LOOK","C-LOOK"];let selected="SSTF",results={},step=0;
+document.getElementById("algos").innerHTML=names.map(n=>`<label><input style="width:auto" type="radio" name="algo" value="${n}" ${n===selected?"checked":""} onchange="selected=this.value;simulate()"> ${n}</label>`).join("");
+function getInput(){let q=document.getElementById("queue").value.split(",").map(x=>Number(x.trim())).filter(Number.isFinite);let h=+document.getElementById("head").value,s=+document.getElementById("size").value;if(!Number.isInteger(h)||!Number.isInteger(s)||s<2||h<0||h>=s||q.some(x=>!Number.isInteger(x)||x<0||x>=s)){alert("Enter whole-number cylinders between 0 and disk size − 1. Head must also be in range.");return null}return {q,h,s,d:document.getElementById("direction").value}}
+function run(a,q,h,s,d){let seq=[h],left=q.filter(x=>x<h).sort((x,y)=>x-y),right=q.filter(x=>x>=h).sort((x,y)=>x-y),cur=h,add=x=>{seq.push(x);cur=x};
+if(a==="FCFS")q.forEach(add);
+if(a==="SSTF"){let p=q.slice();while(p.length){p.sort((x,y)=>Math.abs(x-cur)-Math.abs(y-cur));let x=p.shift();add(x)}}
+if(a==="SCAN"){if(d==="right"){right.forEach(add);if(cur!==s-1)add(s-1);left.reverse().forEach(add)}else{left.reverse().forEach(add);if(cur!==0)add(0);right.forEach(add)}}
+if(a==="C-SCAN"){if(d==="right"){right.forEach(add);if(cur!==s-1)add(s-1);if(left.length){add(0);left.forEach(add)}}else{left.reverse().forEach(add);if(cur!==0)add(0);if(right.length){add(s-1);right.slice().reverse().forEach(add)}}}
+if(a==="LOOK"){if(d==="right"){right.forEach(add);left.reverse().forEach(add)}else{left.reverse().forEach(add);right.forEach(add)}}
+if(a==="C-LOOK"){if(d==="right"){right.forEach(add);if(left.length){add(left[0]);left.slice(1).forEach(add)}}else{left.reverse().forEach(add);if(right.length){add(right[right.length-1]);right.slice(0,-1).reverse().forEach(add)}}}
+let total=seq.slice(1).reduce((t,x,i)=>t+Math.abs(x-seq[i]),0);return {seq,total,avg:q.length?total/q.length:0}}
+function simulate(){let v=getInput();if(!v)return;results={};names.forEach(n=>results[n]=run(n,v.q,v.h,v.s,v.d));step=results[selected].seq.length-1;render()}
+function compareAll(){let v=getInput();if(!v)return;results={};names.forEach(n=>results[n]=run(n,v.q,v.h,v.s,v.d));renderTable()}
+function render(){let r=results[selected];if(!r)return;document.getElementById("resultTitle").textContent=selected+" — Simulation";document.getElementById("total").textContent=r.total;document.getElementById("avg").textContent=r.avg.toFixed(2);document.getElementById("count").textContent=r.seq.length-1;document.getElementById("current").textContent=r.seq[Math.max(0,Math.min(step,r.seq.length-1))];document.getElementById("sequence").textContent="Head movement sequence: "+r.seq.join(" → ");document.getElementById("steps").innerHTML=r.seq.slice(1,step+1).map((x,i)=>`<span class="pill">${r.seq[i]} → ${x} (Δ ${Math.abs(x-r.seq[i])})</span>`).join("")||"Press Next step to inspect the seek sequence.";draw(r);renderTable()}
+function draw(r){let c=document.getElementById("chart"),ctx=c.getContext("2d"),v=getInput();if(!v)return;ctx.clearRect(0,0,c.width,c.height);let pad=55,max=v.s-1;ctx.strokeStyle="#34415f";ctx.fillStyle="#a9b6d3";ctx.font="14px Arial";for(let i=0;i<=5;i++){let x=pad+i*(c.width-2*pad)/5;ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,c.height-40);ctx.stroke();ctx.fillText(Math.round(max*i/5),x-8,c.height-15)}let pts=r.seq.map((n,i)=>({x:pad+n/max*(c.width-2*pad),y:30+i*(c.height-85)/Math.max(1,r.seq.length-1)}));ctx.strokeStyle="#7c9cff";ctx.lineWidth=3;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();pts.forEach((p,i)=>{ctx.fillStyle=i<=step?"#55d6a0":"#7c9cff";ctx.beginPath();ctx.arc(p.x,p.y,5,0,Math.PI*2);ctx.fill()})}
+function renderTable(){if(!Object.keys(results).length)return;document.getElementById("comparison").innerHTML=names.map(n=>`<tr><td>${n}</td><td>${results[n].seq.join(" → ")}</td><td><b>${results[n].total}</b></td><td>${results[n].avg.toFixed(2)}</td></tr>`).join("")}
+function playStep(n){let r=results[selected];if(!r){simulate();r=results[selected]}step=n===-1?0:n===99?r.seq.length-1:Math.min(r.seq.length-1,step+1);render()}
+function sortQueue(){let a=document.getElementById("queue");a.value=a.value.split(",").map(x=>+x.trim()).filter(Number.isFinite).sort((x,y)=>x-y).join(", ")}
+function clearQueue(){document.getElementById("queue").value=""}
+function randomQueue(){let s=+document.getElementById("size").value||200;document.getElementById("queue").value=Array.from({length:10},()=>Math.floor(Math.random()*s)).join(", ")}
+simulate();
+</script></body></html>
